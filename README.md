@@ -1,36 +1,47 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# OneVoice
 
-## Getting Started
+Voice-first mobile assistant for blind users (Scaler × Wispr Flow hackathon — Everyday access).
 
-First, run the development server:
+## Product focus: Android app
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+The real product lives in [`android/`](android/):
+
+- Vision via **OpenRouter Vision** (CameraX frames → multimodal model)
+- Voice (SpeechRecognizer + TTS)
+- ML Kit only as offline / no-key fallback
+- Later: WhatsApp → shopping → UPI
+
+Open `android/` in **Android Studio** and run on a phone. See [android/README.md](android/README.md).
+
+### OpenRouter Vision (primary)
+
+In `android/local.properties`:
+
+```properties
+OPENROUTER_API_KEY=sk-or-v1-...
+OPENROUTER_MODEL=openai/gpt-4o-mini
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+No key → app still launches, says key not set, falls back to ML Kit. Never crashes.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Hackathon web stub (Docker)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Judges need `docker compose up` on port 3000. Root folder still has a Next.js landing that starts without secrets:
 
-## Learn More
+```bash
+docker compose up --build
+# http://localhost:3000
+```
 
-To learn more about Next.js, take a look at the following resources:
+Or locally: `npm install && npm run dev`
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Build order
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. Vision navigation (current)
+2. WhatsApp messaging by voice
+3. Shopping
+4. UPI payments (QR + fingerprint confirm)
 
-## Deploy on Vercel
+## Safety
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Assistive aid only — not a cane/guide-dog replacement. Never promises a clear path.

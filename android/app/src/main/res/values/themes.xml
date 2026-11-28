@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.OneVoice" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#101418</item>
+        <item name="android:navigationBarColor">#101418</item>
+        <item name="android:windowBackground">#101418</item>
+        <item name="android:colorPrimary">#F5C542</item>
+    </style>
+</resources>

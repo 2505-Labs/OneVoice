@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OneVoice</string>
+    <string name="ready">OneVoice is ready. Works with TalkBack. Turn on camera, then speak.</string>
+    <string name="listen">Listen</string>
+    <string name="stop">Stop</string>
+    <string name="start_camera">Start camera</string>
+    <string name="stop_camera">Stop camera</string>
+    <string name="safety_note">Assistive aid only — not a replacement for a cane, guide dog, or orientation training.</string>
+    <string name="permission_rationale">OneVoice needs the camera to see surroundings and the microphone to hear your voice commands.</string>
+</resources>

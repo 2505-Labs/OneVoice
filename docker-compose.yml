@@ -1,0 +1,13 @@
+services:
+  onevoice:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - HOSTNAME=0.0.0.0
+      # Optional — app starts and shows main UI without these
+      - WISPR_FLOW_API_KEY=${WISPR_FLOW_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENAI_VISION_MODEL=${OPENAI_VISION_MODEL:-gpt-4o-mini}
+    restart: unless-stopped

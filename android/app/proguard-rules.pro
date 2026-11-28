@@ -1,0 +1,3 @@
+-keepclassmembers class com.onevoice.app.BuildConfig { *; }
+-dontwarn okhttp3.**
+-dontwarn okio.**

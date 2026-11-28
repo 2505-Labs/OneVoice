@@ -1,0 +1,13 @@
+## Copy to local.properties (never commit local.properties)
+## sdk.dir is usually auto-filled by Android Studio
+
+# sdk.dir=/Users/YOU/Library/Android/sdk
+
+# Required for best vision (describe / OCR / find / obstacles / people).
+# Without it, OneVoice falls back to on-device ML Kit and says "key not set".
+OPENROUTER_API_KEY=
+OPENROUTER_MODEL=openai/gpt-4o-mini
+# Other good vision options on OpenRouter:
+# OPENROUTER_MODEL=google/gemini-2.0-flash-001
+# OPENROUTER_MODEL=openai/gpt-4o
+
