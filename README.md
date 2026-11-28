@@ -13,6 +13,8 @@ The real product lives in [`android/`](android/):
 
 Open `android/` in **Android Studio** and run on a phone. See [android/README.md](android/README.md).
 
+**Download APK:** [v1.0.0-debug release](https://github.com/2505-Labs/OneVoice/releases/tag/v1.0.0-debug)
+
 ### OpenRouter Vision (primary)
 
 In `android/local.properties`:

@@ -26,11 +26,15 @@ iPhone can come later for vision/voice; controlling WhatsApp/UPI on iOS is heavi
 
 ## Prebuilt debug APK
 
-After a successful Gradle build: [`dist/onevoice-debug.apk`](dist/onevoice-debug.apk)
+Download from GitHub Releases (file is ~104MB, too large for git):
+
+**https://github.com/2505-Labs/OneVoice/releases/tag/v1.0.0-debug**
 
 ```bash
-adb install -r dist/onevoice-debug.apk
+adb install -r onevoice-debug.apk
 ```
+
+Local rebuild output (gitignored): `android/dist/onevoice-debug.apk`
 
 ## Open in Android Studio
 
