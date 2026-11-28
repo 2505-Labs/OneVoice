@@ -50,8 +50,14 @@ android/*.iml
 android/captures/
 android/.cxx/
 android/dist/
+android/.kotlin/
 *.apk
 *.aab
+
+# Android signing credentials (never commit)
+*.jks
+*.keystore
+keystore.properties
 
 # macOS AppleDouble junk (external volumes)
 ._*

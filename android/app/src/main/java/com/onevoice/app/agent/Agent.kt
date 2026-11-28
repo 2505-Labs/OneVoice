@@ -60,7 +60,7 @@ class Agent(
             -> {
                 if (!cameraOn) {
                     AgentResult(
-                        "Camera assistance is off. Please turn on the camera and ask again.",
+                        "The camera is off. Say camera on, then ask again.",
                         AgentResult.Status.NEEDS_CAMERA,
                     )
                 } else {

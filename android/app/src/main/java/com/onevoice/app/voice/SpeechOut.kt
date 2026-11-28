@@ -16,9 +16,22 @@ class SpeechOut(context: Context) : TextToSpeech.OnInitListener {
     private val appContext = context.applicationContext
     private val tts = TextToSpeech(appContext, this)
     private val ready = AtomicBoolean(false)
-    private var rate = 1.0f
+
+    /** Text requested before the TTS engine finished starting; spoken once it is ready. */
+    @Volatile
+    private var pending: String? = null
+
+    @Volatile
+    private var initFailed = false
+
+    var rate = 1.0f
+        private set
 
     var onSpeakingChanged: ((Boolean) -> Unit)? = null
+
+    /** True while speech is playing or waiting for the engine to start. */
+    val isBusy: Boolean
+        get() = if (ready.get()) tts.isSpeaking else (!initFailed && pending != null)
 
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
@@ -39,25 +52,38 @@ class SpeechOut(context: Context) : TextToSpeech.OnInitListener {
                 }
             })
             ready.set(true)
+            pending?.let { text ->
+                pending = null
+                speak(text)
+            }
+        } else {
+            initFailed = true
+            pending = null
+            onSpeakingChanged?.invoke(false)
         }
     }
 
     fun speak(text: String) {
-        if (!ready.get()) return
+        if (!ready.get()) {
+            if (!initFailed) pending = text
+            return
+        }
         val id = UUID.randomUUID().toString()
-        val params = Bundle()
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, params, id)
+        tts.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), id)
     }
 
     fun stop() {
-        tts.stop()
+        pending = null
+        if (ready.get()) tts.stop()
         onSpeakingChanged?.invoke(false)
     }
 
-    fun slower() {
-        rate = (rate - 0.15f).coerceAtLeast(0.6f)
-        tts.setSpeechRate(rate)
+    fun setRate(value: Float) {
+        rate = value.coerceIn(MIN_RATE, MAX_RATE)
+        if (ready.get()) tts.setSpeechRate(rate)
     }
+
+    fun slower() = setRate(rate - 0.15f)
 
     fun vibrate(kind: VibKind = VibKind.DONE) {
         val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -88,4 +114,9 @@ class SpeechOut(context: Context) : TextToSpeech.OnInitListener {
     }
 
     enum class VibKind { START, DONE, WARN }
+
+    companion object {
+        const val MIN_RATE = 0.6f
+        const val MAX_RATE = 1.6f
+    }
 }

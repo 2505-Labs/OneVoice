@@ -7,7 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.Color
-import com.onevoice.app.ui.AssistantScreen
+import com.onevoice.app.ui.RootScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -21,7 +21,7 @@ class MainActivity : ComponentActivity() {
                     surface = Color(0xFF182028),
                 ),
             ) {
-                AssistantScreen()
+                RootScreen()
             }
         }
     }

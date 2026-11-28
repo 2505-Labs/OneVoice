@@ -1,300 +1,233 @@
 package com.onevoice.app.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.onevoice.app.settings.ListenMode
 
 private val Accent = Color(0xFFF5C542)
-private val Muted = Color(0xFFA9B4BC)
-private val Panel = Color(0xCC182028)
 private val Ink = Color(0xFFF3F1EA)
+private val Muted = Color(0xFFA9B4BC)
+private val Thinking = Color(0xFF7FB3D5)
+private val Speaking = Color(0xFF6FBF8A)
+private val Idle = Color(0xFF55616B)
 
-private val visionPrompts = listOf(
-    "Describe what's around me",
-    "Read this sign",
-    "Find my bottle",
-    "Is there an obstacle",
-    "Is anyone nearby",
-    "Take me to reception",
+/** How long the guide must hold the screen to open guide settings. */
+private const val GUIDE_HOLD_MS = 3_000L
+
+private data class Status(
+    val title: String,
+    val hint: String,
+    val tapAction: String,
+    val color: Color,
+    val pulsing: Boolean,
 )
 
-@OptIn(ExperimentalLayoutApi::class)
+private fun statusFor(state: UiState): Status {
+    val tap = state.settings.listenMode == ListenMode.TAP
+    return when {
+        state.processing -> Status("Thinking…", "Tap to stop.", "Stop", Thinking, pulsing = true)
+        state.speaking -> Status("Speaking", "Tap to stop.", "Stop speaking", Speaking, pulsing = false)
+        state.listening && tap -> Status("Listening…", "Speak now. Tap to cancel.", "Cancel listening", Accent, pulsing = true)
+        tap -> Status("Tap to talk", "Tap anywhere on the screen, then speak.", "Talk", Idle, pulsing = false)
+        state.listeningPaused -> Status("Paused", "Tap anywhere to resume listening.", "Resume listening", Idle, pulsing = false)
+        // Always-listening: show "Listening" between mic restarts so the screen doesn't flicker.
+        else -> Status("Listening…", "Just speak. Tap to pause.", "Pause listening", Accent, pulsing = true)
+    }
+}
+
+/**
+ * Blind-first assistant: the whole screen is one button.
+ * Tap = talk / stop (Tap mode) or pause / resume (Always mode).
+ * Hold for 3 seconds = guide settings.
+ */
 @Composable
-fun AssistantScreen(vm: AssistantViewModel = viewModel()) {
-    val state by vm.state.collectAsState()
-    val context = LocalContext.current
+fun AssistantScreen(state: UiState, vm: AssistantViewModel) {
+    val status = statusFor(state)
 
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions(),
-    ) { grants ->
-        if (grants[Manifest.permission.CAMERA] == true && !state.cameraOn) {
-            vm.setCameraOn(true)
+    // Keep the screen awake when the guide asked for it (always on in Always-listening mode).
+    val view = LocalView.current
+    val keepAwake = state.settings.keepScreenOn || state.settings.listenMode == ListenMode.ALWAYS
+    DisposableEffect(keepAwake) {
+        view.keepScreenOn = keepAwake
+        onDispose { view.keepScreenOn = false }
+    }
+
+    // Pause the microphone when the app goes to the background.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> vm.onAppForeground()
+                Lifecycle.Event.ON_STOP -> vm.onAppBackground()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Long-press needs a deliberate 3-second hold so the user doesn't open settings by accident.
+    val baseConfig = LocalViewConfiguration.current
+    val holdConfig = remember(baseConfig) {
+        object : ViewConfiguration by baseConfig {
+            override val longPressTimeoutMillis: Long get() = GUIDE_HOLD_MS
         }
     }
 
-    fun hasPermission(permission: String): Boolean =
-        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
-
-    fun requestCorePermissions() {
-        permissionLauncher.launch(
-            arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO),
-        )
-    }
-
-    fun ensureCameraToggle() {
-        if (hasPermission(Manifest.permission.CAMERA)) {
-            vm.setCameraOn(!state.cameraOn)
-        } else {
-            requestCorePermissions()
-        }
-    }
-
-    fun ensureListen() {
-        if (hasPermission(Manifest.permission.RECORD_AUDIO)) {
-            vm.startListening()
-        } else {
-            requestCorePermissions()
-        }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFF0C1014), Color(0xFF152028), Color(0xFF101820)),
-                ),
-            )
-            .padding(16.dp)
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            text = "ONEVOICE · ANDROID",
-            color = Accent,
-            letterSpacing = 2.sp,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(
-            text = "OneVoice",
-            color = Ink,
-            fontSize = 40.sp,
-            fontWeight = FontWeight.Bold,
-            lineHeight = 42.sp,
-        )
-        Text(
-            text = "Voice-first vision navigation for blind users. OpenRouter Vision + TalkBack-friendly controls.",
-            color = Muted,
-            fontSize = 15.sp,
-        )
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatusChip(if (state.cameraOn) "Camera on" else "Camera off")
-            StatusChip(
-                when {
-                    state.listening -> "Listening"
-                    state.processing -> "Analysing"
-                    state.speaking -> "Speaking"
-                    else -> "Idle"
-                },
-            )
-            StatusChip(
-                if (state.openRouterReady) "OpenRouter ready" else "OpenRouter key not set",
-            )
-        }
-
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        // Camera runs underneath (needed for vision); dimmed so the status is easy to read.
         CameraPreview(
             enabled = state.cameraOn,
             controller = vm.cameraController,
             onCameraError = vm::onCameraError,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(280.dp),
+            modifier = Modifier.fillMaxSize(),
         )
 
-        Surface(
-            color = Panel,
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+        CompositionLocalProvider(LocalViewConfiguration provides holdConfig) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xE6000000))
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onTap = { vm.onScreenTap() },
+                            onLongPress = { vm.openGuideSettings() },
+                        )
+                    }
+                    // One node for TalkBack: double-tap = tap action, double-tap-and-hold = guide settings.
+                    .clearAndSetSemantics {
+                        contentDescription = "${status.title} ${status.hint}"
+                        onClick(label = status.tapAction) {
+                            vm.onScreenTap()
+                            true
+                        }
+                        onLongClick(label = "Open guide settings") {
+                            vm.openGuideSettings()
+                            true
+                        }
+                    }
+                    .safeDrawingPadding()
+                    .padding(24.dp),
             ) {
                 Text(
-                    text = state.partial.ifBlank { state.lastSpoken },
-                    color = Ink,
-                    fontSize = 18.sp,
-                    modifier = Modifier.semantics {
-                        liveRegion = LiveRegionMode.Assertive
-                        contentDescription = state.lastSpoken
+                    text = buildString {
+                        append(if (state.settings.listenMode == ListenMode.TAP) "TAP TO TALK" else "ALWAYS LISTENING")
+                        append(" · CAMERA ")
+                        append(if (state.cameraOn) "ON" else "OFF")
                     },
-                )
-                HorizontalDivider(color = Color(0x22FFFFFF))
-                state.logs.takeLast(8).forEach { item ->
-                    Text(
-                        text = "${item.role.uppercase()}: ${item.text}",
-                        color = when (item.role) {
-                            "user" -> Color(0xFF8EC8E0)
-                            "system" -> Muted
-                            else -> Ink
-                        },
-                        fontSize = 13.sp,
-                    )
-                }
-                if (state.lastHeard.isNotBlank()) {
-                    Text(text = "Last heard: ${state.lastHeard}", color = Muted, fontSize = 12.sp)
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Button(
-                onClick = { ensureListen() },
-                enabled = !state.processing,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Accent,
-                    contentColor = Color(0xFF1A1404),
-                ),
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(
-                    if (state.listening) "Listening…" else "Listen",
+                    color = Muted,
+                    fontSize = 13.sp,
+                    letterSpacing = 1.5.sp,
                     fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+
+                Column(
+                    modifier = Modifier.align(Alignment.Center).fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    StatusOrb(color = status.color, pulsing = status.pulsing)
+                    Spacer(Modifier.height(32.dp))
+                    Text(
+                        text = status.title,
+                        color = Ink,
+                        fontSize = 46.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = status.hint,
+                        color = Muted,
+                        fontSize = 20.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(28.dp))
+                    val transcript = state.partial.ifBlank { state.lastSpoken }
+                    if (transcript.isNotBlank()) {
+                        Text(
+                            text = transcript,
+                            color = Ink,
+                            fontSize = 22.sp,
+                            lineHeight = 30.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 6,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                Text(
+                    text = "Guide: hold the screen for 3 seconds for settings",
+                    color = Color(0xFF6B7780),
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
-            Button(
-                onClick = { ensureCameraToggle() },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22303A)),
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(if (state.cameraOn) "Stop camera" else "Start camera")
-            }
         }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = vm::stopAll,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5A2A2A)),
-            ) { Text("Stop") }
-            Button(
-                onClick = vm::slower,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22303A)),
-            ) { Text("Slower") }
-            Button(
-                onClick = vm::toggleSafety,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22303A)),
-            ) { Text(if (state.showSafety) "Hide safety" else "Safety") }
-        }
-
-        Text("Vision commands", color = Accent, fontWeight = FontWeight.Bold)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            visionPrompts.forEach { prompt ->
-                TextButton(
-                    onClick = { vm.runQuickPrompt(prompt) },
-                    enabled = !state.processing,
-                ) {
-                    Text(prompt, color = Accent)
-                }
-            }
-            TextButton(
-                onClick = { vm.runQuickPrompt("Help") },
-                enabled = !state.processing,
-            ) {
-                Text("Help", color = Accent)
-            }
-        }
-
-        Text("Coming next", color = Muted, fontWeight = FontWeight.Bold)
-        Text(
-            text = "WhatsApp messaging · Shopping · UPI payments (QR + fingerprint confirm)",
-            color = Muted,
-            fontSize = 13.sp,
-        )
-
-        if (state.showSafety) {
-            Surface(
-                color = Color(0x33F5C542),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text("Safety boundaries", color = Accent, fontWeight = FontWeight.Bold)
-                    Text(
-                        text = "OneVoice is an assistive aid, not a replacement for a white cane, guide dog, or orientation training. " +
-                            "It never promises a clear path. Camera text and detections can be wrong — verify important info. " +
-                            "Works alongside TalkBack; say stop, repeat, or slower anytime.",
-                        color = Ink,
-                        fontSize = 13.sp,
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = "Assistive aid only — never claims a path is clear.",
-            color = Muted,
-            fontSize = 12.sp,
-        )
     }
 }
 
 @Composable
-private fun StatusChip(label: String) {
-    Surface(color = Color(0x22FFFFFF), shape = RoundedCornerShape(50)) {
-        Text(
-            text = label,
-            color = Muted,
-            fontSize = 12.sp,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-        )
+private fun StatusOrb(color: Color, pulsing: Boolean) {
+    val transition = rememberInfiniteTransition(label = "orb")
+    val pulse by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.12f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 700), RepeatMode.Reverse),
+        label = "orbScale",
+    )
+    Box(
+        modifier = Modifier
+            .size(160.dp)
+            .scale(if (pulsing) pulse else 1f)
+            .background(color.copy(alpha = 0.25f), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(modifier = Modifier.size(96.dp).background(color, CircleShape))
     }
 }

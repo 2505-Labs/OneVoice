@@ -53,14 +53,30 @@ OPENROUTER_MODEL=openai/gpt-4o-mini
 
 The app **still starts without a key** (shows “key not set” and uses ML Kit fallback). For the intended experience, set OpenRouter Vision.
 
+## Guide setup → blind-first use
+
+**First launch** shows a *Guide setup* screen for a sighted helper (family, carer, trainer):
+
+1. Allow microphone (required) and camera.
+2. Pick a listening mode:
+   - **Tap to talk**: tap anywhere on the screen, speak one command; tap again to cancel listening or stop OneVoice talking.
+   - **Always listening**: the mic re-opens automatically after every answer while the app is open; tap the screen to pause / resume, or say “pause listening”. Keeps the screen on.
+3. Set the speaking speed (with a test button), auto-start camera, and keep-screen-on.
+4. **Finish setup and hand over.** Settings are saved; later launches go straight to the assistant.
+
+**After setup** the whole screen is one large button with big status text (Tap to talk / Listening / Thinking / Speaking / Paused). Everything is spoken aloud with vibration feedback. To return to guide settings, **hold the screen for 3 seconds** (TalkBack: double-tap and hold), then press Back to leave without saving.
+
+With TalkBack on, a single tap only reads the screen; **double-tap** performs the tap action.
+
 ## Demo journey
 
-1. Start camera  
+1. Finish guide setup (Tap to talk or Always listening)
 2. “Describe what's around me”  
 3. “Read this sign”  
 4. “Find my bottle”  
 5. “Take me to reception”  
-6. “Stop” / “Repeat” / “Slower”
+6. “Camera off” / “Camera on” / “Pause listening”  
+7. “Stop” / “Repeat” / “Slower”
 
 ## Safety
 

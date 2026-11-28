@@ -6,8 +6,14 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import java.util.Locale
 
+/**
+ * One-shot speech recognition. Must be called on the main thread.
+ *
+ * `onError` is only called for real failures (network, audio, permission…).
+ * Silence, "no match" and cancellation just end the session via `onEnd`, so
+ * always-listening mode can quietly restart.
+ */
 class SpeechIn(private val context: Context) {
     private var recognizer: SpeechRecognizer? = null
 
@@ -30,12 +36,16 @@ class SpeechIn(private val context: Context) {
         val speechRecognizer = SpeechRecognizer.createSpeechRecognizer(context)
         recognizer = speechRecognizer
 
+        // Ignore late callbacks from a recogniser that was already stopped / replaced.
+        fun isCurrent() = recognizer === speechRecognizer
+
         speechRecognizer.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) = Unit
             override fun onBeginningOfSpeech() = Unit
             override fun onRmsChanged(rmsdB: Float) = Unit
             override fun onBufferReceived(buffer: ByteArray?) = Unit
             override fun onPartialResults(partialResults: Bundle?) {
+                if (!isCurrent()) return
                 val text = partialResults
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()
@@ -43,20 +53,19 @@ class SpeechIn(private val context: Context) {
             }
 
             override fun onResults(results: Bundle?) {
+                if (!isCurrent()) return
                 val text = results
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()
                     ?.trim()
                 if (!text.isNullOrBlank()) onFinal(text)
-                else onError("I did not catch that. Please try again.")
                 onEnd()
             }
 
             override fun onError(error: Int) {
-                if (error != SpeechRecognizer.ERROR_CLIENT &&
-                    error != SpeechRecognizer.ERROR_NO_MATCH
-                ) {
-                    onError("Listen error code $error")
+                if (!isCurrent()) return
+                if (error !in SILENT_ERRORS) {
+                    onError(describeError(error))
                 }
                 onEnd()
             }
@@ -70,7 +79,8 @@ class SpeechIn(private val context: Context) {
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
             )
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale("en", "IN"))
+            // Must be a BCP-47 String; a Locale object is ignored and the recogniser falls back to en-GB.
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         }
@@ -78,8 +88,27 @@ class SpeechIn(private val context: Context) {
     }
 
     fun stop() {
-        recognizer?.cancel()
-        recognizer?.destroy()
+        val current = recognizer ?: return
         recognizer = null
+        current.cancel()
+        current.destroy()
+    }
+
+    private companion object {
+        val SILENT_ERRORS = setOf(
+            SpeechRecognizer.ERROR_CLIENT,
+            SpeechRecognizer.ERROR_NO_MATCH,
+            SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
+        )
+
+        fun describeError(error: Int): String = when (error) {
+            SpeechRecognizer.ERROR_NETWORK,
+            SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
+            -> "Speech recognition needs a network connection."
+            SpeechRecognizer.ERROR_AUDIO -> "The microphone could not be used."
+            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission is missing."
+            else -> "Listen error code $error"
+        }
     }
 }

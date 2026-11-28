@@ -116,5 +116,27 @@ private fun extractDestination(text: String): String? {
 fun helpMessage(): String =
     "You can say: describe what's around me; read this sign; find my bottle; " +
         "is there an obstacle; is anyone nearby; or take me to reception. " +
-        "Say stop, repeat, or slower anytime. " +
+        "Say stop, repeat, or slower anytime. Say camera on or camera off. " +
+        "In always listening mode, say pause listening to pause. " +
         "WhatsApp, shopping, and UPI payments are coming in later versions."
+
+// Device-level commands handled by the screen before the vision agent runs.
+
+private val pauseListeningRegex = Regex(
+    """\b(stop|pause) listening\b|\bgo to sleep\b""",
+    RegexOption.IGNORE_CASE,
+)
+private val cameraOnRegex = Regex(
+    """\b(turn on|start|open|enable|switch on)\s+(the\s+)?camera\b|\bcamera on\b""",
+    RegexOption.IGNORE_CASE,
+)
+private val cameraOffRegex = Regex(
+    """\b(turn off|stop|close|disable|switch off)\s+(the\s+)?camera\b|\bcamera off\b""",
+    RegexOption.IGNORE_CASE,
+)
+
+fun isPauseListeningCommand(text: String): Boolean = pauseListeningRegex.containsMatchIn(text)
+
+fun isCameraOnCommand(text: String): Boolean = cameraOnRegex.containsMatchIn(text)
+
+fun isCameraOffCommand(text: String): Boolean = cameraOffRegex.containsMatchIn(text)
